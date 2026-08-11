@@ -29,26 +29,35 @@ pip install -r requirements.txt
 
 # 대시보드 실행
 streamlit run app.py
-
-# 의존성 추가/변경 후 requirements.txt 갱신
-pip freeze > requirements.txt
 ```
 
-패키지 버전은 `==`로 고정하지 마세요(추가 시 제외). 이 머신의 Python(3.14)이 최신 버전이라
-오래된 버전은 사전 빌드된 wheel이 없어 소스 빌드가 실패합니다(meson 빌드 에러). 새 패키지를
-추가할 때는 `pip install <패키지명>`으로 최신 호환 버전을 설치한 뒤 `pip freeze`로 고정하세요.
+패키지 버전을 `==`로 완전히 고정(풀 freeze)하지 마세요. `requirements.txt`는 일부러
+`streamlit>=1.39`처럼 하한선만 지정합니다 — 로컬 개발 머신은 Python 3.14(최신)라서
+`pip freeze` 그대로 고정하면 Streamlit Community Cloud(보통 더 오래된 Python 버전 제공)에서
+그 정확한 버전의 wheel을 못 찾아 배포가 실패합니다. 새 패키지를 추가할 때도 최소 버전만
+적어두고, 로컬 venv에는 `pip install <패키지명>`으로 최신 버전을 설치해 개발하세요.
 
 ## 폴더 구조
 
 ```
 marketing_dashboard/
-├── data/                 # 원본 CSV (읽기 전용 — 절대 수정하지 않는다)
+├── data/                  # 원본 CSV (읽기 전용 — 절대 수정하지 않는다)
 ├── src/
-│   └── data_loader.py    # CSV → 정제된 DataFrame 변환 함수 모음
-├── app.py                # Streamlit 대시보드 (단일 페이지, 탭 구조)
+│   └── data_loader.py     # CSV → 정제된 DataFrame 변환 함수 모음
+├── app.py                 # Streamlit 대시보드 (단일 페이지, 탭 구조) — 실제 배포 대상
+├── build_static_site.py   # docs/index.html을 생성하는 스크립트 (GitHub Pages용 정적 백업)
+├── docs/index.html        # 생성된 정적 스냅샷 (직접 수정 금지, build_static_site.py로만 갱신)
 ├── requirements.txt
 └── CLAUDE.md
 ```
+
+이 프로젝트는 배포 형태가 두 가지입니다. 헷갈리지 않게 구분하세요:
+- **`app.py` (Streamlit)** — 실제로 쓰는 인터랙티브 대시보드. Streamlit Community Cloud에
+  배포. 기간 필터 등 동적 기능은 여기에만 있습니다.
+- **`docs/index.html` (정적 HTML+Plotly)** — GitHub Pages는 서버를 못 띄우므로 Streamlit
+  앱을 그대로 호스팅할 수 없어서 만든 읽기 전용 스냅샷/백업입니다. 데이터가 바뀌면
+  `python build_static_site.py`로 재생성하세요. 새 기능은 원칙적으로 `app.py`에 먼저
+  만들고, 필요할 때만 `build_static_site.py`에도 반영합니다.
 
 새 분석/차트를 추가할 때는 데이터 정제 로직은 `src/data_loader.py`에, 화면 구성은
 `app.py`에 두는 역할 분리를 유지하세요. 노트북(`.ipynb`)으로 탐색할 경우 `notebooks/`
@@ -88,6 +97,21 @@ marketing_dashboard/
   툴팁·색상 커스터마이징이 자유로움).
 - 원본 CSV(`data/*.csv`)는 절대 덮어쓰거나 정제된 값으로 수정하지 않습니다. 정제는 항상
   `data_loader.py`의 함수 안에서, 로드 시점에 수행합니다.
+
+## 배포 (Streamlit Community Cloud)
+
+GitHub Pages는 정적 파일만 서빙하므로 Streamlit 앱은 열 수 없습니다. 실제 서비스는
+[share.streamlit.io](https://share.streamlit.io)(Streamlit Community Cloud, 무료)에
+GitHub 저장소(`github.com/ddnn11/dashboard`)를 연결해서 배포합니다:
+
+1. share.streamlit.io에 GitHub 계정으로 로그인 (Claude가 대신 로그인할 수 없음 — 사용자가 직접)
+2. "New app" → repository: `ddnn11/dashboard`, branch: `main`, main file path: `app.py`
+3. Deploy 클릭. 빌드 로그에서 `requirements.txt` 설치가 실패하면 버전 하한선을 더
+   낮추거나(예: `numpy>=1.26`) Advanced settings에서 Python 버전을 조정
+4. 배포 후 URL은 보통 `https://<임의문자열>.streamlit.app` 형태
+
+`data/*.csv`도 저장소에 커밋되어 있어야 배포된 앱이 데이터를 읽을 수 있습니다(현재
+포함되어 있음). 데이터를 갱신하면 `git push`만 하면 Streamlit Cloud가 자동 재배포합니다.
 
 ## 앞으로 데이터가 추가될 때
 
